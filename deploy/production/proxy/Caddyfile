@@ -1,0 +1,29 @@
+{
+	# Address for the certificate authority's notices.
+	email arch-comp@in.tum.de
+}
+
+# One access log for all sites. Without it nobody can tell afterwards who sent which request.
+(logging) {
+	log {
+		output file /data/access.log {
+			roll_size 50MiB
+			roll_keep 10
+		}
+	}
+}
+
+arch.repeatability.cps.cit.tum.de {
+	import logging
+	reverse_proxy arch-web:80
+}
+
+vnn.repeatability.cps.cit.tum.de {
+	import logging
+	reverse_proxy vnn-web:80
+}
+
+cora.repeatability.cps.cit.tum.de, cpsvm5.cit.tum.de {
+	import logging
+	reverse_proxy cora-web:80
+}

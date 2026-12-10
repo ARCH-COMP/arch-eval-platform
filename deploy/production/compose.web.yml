@@ -1,0 +1,172 @@
+# Production website for ARCH-COMP: Postgres, the Django backend, and a Caddy container that
+# serves the built frontend and proxies the API. Submissions run on a separate worker machine
+# (compose.worker.yml), reached through an SSH tunnel from this stack. TLS ends at the host
+# proxy (proxy/), which reaches this stack as `arch-web` on the `comp-proxy` network.
+#
+#   docker-compose -p arch-comp -f deploy/production/compose.web.yml up -d --build
+#
+# Needs deploy/production/.env (see .env.example) and deploy/production/ssh/ (see README).
+# Written for docker-compose 1.29, so no top-level `name:`; pass `-p arch-comp`.
+# Command lines after the first keep their line breaks (they are more indented than the
+# `sh -c` line), so a command split across lines needs a trailing `\`.
+#
+# Networks: `back` holds the backend, the database and the worker tunnel; `front` holds the web
+# container and the backend. The web container, the only one that talks to the internet side,
+# cannot reach the database or the tunnel.
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      # The superuser is only for administration (`exec db psql -U postgres`). The backend
+      # connects as the unprivileged role that db-init/ creates when the volume is empty.
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: arch
+      APP_DB_USER: arch
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db-init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:${DB_PORT:-5433}:5432"
+    networks:
+      - back
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Forwards the worker service, which listens only on the worker's loopback. The service
+  # starts containers on the worker, so it also wants a token (WORKER_TOKEN) from the backend.
+  worker-tunnel:
+    image: alpine:3.20
+    restart: unless-stopped
+    volumes:
+      - ./ssh:/etc/arch-ssh:ro
+    networks:
+      - back
+    command: >
+      sh -c "apk add --no-cache openssh-client >/dev/null &&
+             install -d -m 700 /root/.ssh && cp /etc/arch-ssh/* /root/.ssh/ && chmod 600 /root/.ssh/* &&
+             exec ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
+             -L 0.0.0.0:9001:127.0.0.1:9001 arch-worker"
+
+  backend:
+    build:
+      context: ../..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    working_dir: /app
+    volumes:
+      - ../../core:/core
+      - ../..:/app
+      - archdata:/data
+      # The node key: kept across restarts so running nodes stay reachable.
+      - nodekey:/root/.ssh/node
+      - ./ssh:/etc/arch-ssh:ro
+    networks:
+      back:
+      front:
+        # `backend` alone is ambiguous for the web container, which also sits on the
+        # host proxy's network next to other stacks' backends.
+        aliases:
+          - arch-backend
+    ports:
+      # Loopback only: the Django admin is reachable through an SSH tunnel, not the site.
+      - "127.0.0.1:${BACKEND_PORT:-8001}:8000"
+    environment:
+      DJANGO_SETTINGS_MODULE: deploy.settings
+      DATABASE_URL: postgres://arch:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}@db:5432/arch
+      ACTIVE_COMPETITION: arch
+      EXECUTION_BACKEND: remote_docker
+      REMOTE_DOCKER_WORKER_URL: worker-tunnel
+      REMOTE_DOCKER_WORKER_PORT: "9001"
+      WORKER_TOKEN: ${WORKER_TOKEN:?set WORKER_TOKEN in .env}
+      # Labels the worker's containers as this deployment's; the hostname default changes
+      # with every recreated container.
+      EVAL_SERVICE_ID: arch-comp
+      MAX_PARALLEL_NODES: "${MAX_PARALLEL_NODES:-1}"
+      SCHEDULER_AUTOSTART: "True"
+      AUTOMATIC_UPDATE_INTERVAL: "10"
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
+      DEBUG: "False"
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:?set ALLOWED_HOSTS in .env}
+      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:?set CSRF_TRUSTED_ORIGINS in .env}
+      # Where job containers on the worker send their callbacks.
+      ROOT_URL: ${ROOT_URL:?set ROOT_URL in .env}
+      DATA_DIR: /data
+      SCRIPT_ROOT: /app/arch_comp
+      NODE_SSH_KEY: /root/.ssh/node/comp.pem
+      COMP_DOCKER_SSH_KEY: /root/.ssh/node/comp.pem
+    command: >
+      sh -c "([ -f /root/.ssh/node/comp.pem ] || ssh-keygen -q -t ed25519 -N '' -f /root/.ssh/node/comp.pem) &&
+             chmod 400 /root/.ssh/node/comp.pem &&
+             cp /etc/arch-ssh/* /root/.ssh/ && chmod 600 /root/.ssh/config /root/.ssh/known_hosts /root/.ssh/id_worker &&
+             find /app/arch_comp/scripts -name '*.sh' -exec chmod +x {} + &&
+             pip install -q -e /core -e . &&
+             python deploy/manage.py migrate &&
+             python deploy/manage.py collectstatic --noinput -v 0 &&
+             python deploy/manage.py init_settings &&
+             exec gunicorn --chdir /app --bind 0.0.0.0:8000 --workers 1 --threads 8 --timeout 120 \
+             comp_eval_platform.wsgi:application"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/competition/"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 120s
+    depends_on:
+      db:
+        condition: service_healthy
+      worker-tunnel:
+        condition: service_started
+
+  # One-shot: builds the frontend into a volume the web container serves. Runs after the
+  # backend is up, since the build embeds the competition's branding from its API.
+  frontend-build:
+    image: node:24-slim
+    working_dir: /app
+    volumes:
+      - ../../core/frontend:/app
+      - frontend_node_modules:/app/node_modules
+      - frontend_dist:/app/dist
+    networks:
+      - front
+    environment:
+      VITE_API_URL: http://arch-backend:8000
+    command: sh -c "npm ci --ignore-scripts --no-audit --no-fund && npm run build"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  web:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - frontend_dist:/srv:ro
+    networks:
+      front:
+      proxy:
+        aliases:
+          - arch-web
+    depends_on:
+      frontend-build:
+        condition: service_completed_successfully
+
+networks:
+  back:
+  front:
+  # The host's shared reverse proxy (proxy/ in the ARCH repository) reaches `arch-web` here.
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-comp-proxy}
+
+volumes:
+  pgdata:
+  archdata:
+  nodekey:
+  frontend_node_modules:
+  frontend_dist:

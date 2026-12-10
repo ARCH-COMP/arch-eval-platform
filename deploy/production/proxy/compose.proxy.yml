@@ -1,0 +1,31 @@
+# Host proxy for the competition websites on one machine: terminates TLS (Let's Encrypt via
+# Caddy) and routes by host name to each site's web container (`arch-web`, `vnn-web`,
+# `cora-web`), which join the `comp-proxy` network.
+#
+#   docker-compose -p comp-proxy -f deploy/production/proxy/compose.proxy.yml up -d
+#
+# Start it before the sites. Written for docker-compose 1.29.
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: arch-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates, and the access log (/data/access.log). Keep copies of the log somewhere
+      # else: after a break-in the log on this machine cannot be trusted.
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - proxy
+
+networks:
+  proxy:
+    name: comp-proxy
+
+volumes:
+  caddy_data:
+  caddy_config:

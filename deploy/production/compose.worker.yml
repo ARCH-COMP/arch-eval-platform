@@ -1,5 +1,7 @@
 # ARCH worker for Glados (remote_docker). Written for docker-compose 1.29.
 #   docker-compose -p arch-comp -f deploy/production/compose.worker.yml up -d --build
+#
+# Needs deploy/production/.env with WORKER_TOKEN (see worker.env.example).
 services:
   worker:
     build:
@@ -12,7 +14,8 @@ services:
       - ../..:/app
       - /var/run/docker.sock:/var/run/docker.sock
     ports:
-      # Loopback only: the service has no authentication and controls Docker.
+      # Loopback only: the service controls Docker. It also needs the token, but it is not
+      # meant to be reachable from outside the machine at all.
       - "127.0.0.1:${WORKER_PORT:-9001}:9001"
     environment:
       DJANGO_SETTINGS_MODULE: deploy.settings
@@ -20,6 +23,12 @@ services:
       SCRIPT_ROOT: /app/arch_comp
       COMP_DOCKER_NETWORK: arch-comp-jobs
       COMP_DOCKER_NAME_PREFIX: arch
+      # The token the website sends. Without it the service does not start.
+      WORKER_TOKEN: ${WORKER_TOKEN:?set WORKER_TOKEN in .env}
+      # The Django settings refuse to load without a secret key and host names, although the
+      # worker service serves no Django pages. The token is a strong secret, so it is reused.
+      SECRET_KEY: ${WORKER_TOKEN}
+      ALLOWED_HOSTS: localhost
       COMP_DOCKER_GPU: "${COMP_DOCKER_GPU:-}"
       # Glados runs Docker 20.10 (API 1.41); the image's docker CLI is newer.
       DOCKER_API_VERSION: "${DOCKER_API_VERSION:-1.41}"

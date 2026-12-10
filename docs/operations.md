@@ -28,12 +28,14 @@ worker machine:
 
 ```bash
 docker compose run --rm -p 9001:9001 backend \
-  python deploy/manage.py worker_service --host 0.0.0.0 --port 9001
+  python deploy/manage.py worker_service --host 0.0.0.0 --port 9001 --no-auth
 ```
 
-Then select `remote_docker` in Admin > Settings and configure the global worker address or a
-user-specific override. Restrict the worker service to trusted network access; it has no
-built-in authentication or TLS.
+`--no-auth` is only for a local development machine. Anywhere else the service needs a
+`WORKER_TOKEN` (the same value in the website's environment), see
+[`deploy/production/README.md`](../deploy/production/README.md). Then select `remote_docker` in
+Admin > Settings and configure the global worker address or a user-specific override. Restrict
+the worker service to trusted network access; it has a token but no TLS.
 
 ## Production deployment (cpsvm5 + Glados)
 
@@ -54,7 +56,7 @@ job container ──ROOT_URL──▶ /update callbacks
 The worker service has no authentication and controls Docker, so it only listens on
 Glados' loopback. The website reaches it, and the job network, through SSH as the worker
 account, using a key that is limited to forwarding
-(`restrict,port-forwarding` in `~/.ssh/authorized_keys`). Website and worker must run the
+(`restrict,port-forwarding,command="/bin/false"` in `~/.ssh/authorized_keys`). Website and worker must run the
 same pinned `core` version (`git -C core rev-parse HEAD` on both).
 
 ### Worker (Glados)
@@ -65,6 +67,7 @@ must be in the `docker` group.
 ```bash
 git clone --recurse-submodules https://github.com/ARCH-COMP/arch-eval-platform.git
 cd arch-eval-platform
+cp deploy/production/worker.env.example deploy/production/.env     # set WORKER_TOKEN
 docker-compose -p arch-comp -f deploy/production/compose.worker.yml up -d --build
 curl http://127.0.0.1:9001/health        # {"ok": true}
 ```
@@ -81,62 +84,11 @@ Other users' containers on Glados (`crw-*`, `cobra-*`, `onyx-*`, ...) are unrela
 
 ### Website (cpsvm5)
 
-`/opt/arch-comp-v2/docker-compose.override.yml` is not in git. Besides the proxy settings it
-adds the tunnel and the worker address:
-
-```yaml
-services:
-  backend:
-    volumes:
-      - ./ssh/config:/root/.ssh/config:ro
-      - ./ssh/id_worker:/root/.ssh/id_worker:ro
-      - ./ssh/known_hosts:/root/.ssh/known_hosts:ro
-      - ./ssh/comp.pem:/root/.ssh/comp.pem
-    environment:
-      REMOTE_DOCKER_WORKER_URL: worker-tunnel
-      REMOTE_DOCKER_WORKER_PORT: "9001"
-      EVAL_SERVICE_ID: arch-comp
-  worker-tunnel:
-    image: alpine:3.20
-    restart: unless-stopped
-    volumes:
-      - ./ssh:/etc/arch-ssh:ro
-    command: >
-      sh -c "apk add --no-cache openssh-client >/dev/null &&
-             install -d -m 700 /root/.ssh &&
-             cp /etc/arch-ssh/config /etc/arch-ssh/id_worker /etc/arch-ssh/known_hosts /root/.ssh/ &&
-             chmod 600 /root/.ssh/config /root/.ssh/id_worker /root/.ssh/known_hosts &&
-             exec ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -L 0.0.0.0:9001:127.0.0.1:9001 arch-worker"
-```
-
-`/opt/arch-comp-v2/ssh/` (never committed, root-only) holds:
-
-- `id_worker`: key authorized on Glados (forwarding only); `comp.pem`: key for the job
-  containers, kept so it survives container recreation;
-- `known_hosts`: Glados' host keys (`ssh-keyscan glados.cps.in.tum.de`);
-- `config`:
-
-```
-Host arch-worker
-    HostName glados.cps.in.tum.de
-    User gupe
-    IdentityFile /root/.ssh/id_worker
-    IdentitiesOnly yes
-    ServerAliveInterval 30
-
-Host 172.30.*
-    ProxyJump arch-worker
-    UserKnownHostsFile /dev/null
-    LogLevel ERROR
-```
-
-Check the connection from the website:
-
-```bash
-docker compose exec backend curl -sS http://worker-tunnel:9001/health
-```
-
-The scheduler and the parallel-job limit (currently 1) are set in Admin → Settings.
+The website stack (Postgres, backend, built frontend, SSH tunnel) and the host proxy are
+described in [`deploy/production/README.md`](../deploy/production/README.md) and
+[`deploy/production/proxy/`](../deploy/production/proxy/). Everything the stack needs is in the
+repository except the secrets, which are in `deploy/production/.env` and `deploy/production/ssh/`
+on the machine.
 
 ### Old ARCH system (stopped, kept)
 
