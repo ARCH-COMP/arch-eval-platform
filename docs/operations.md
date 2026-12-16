@@ -130,3 +130,63 @@ When a change spans core and ARCH, merge the core change first, then bump the AR
 - No repository-provided automated database backup job.
 - The AWS adapter is not turnkey without deployment-supplied lifecycle scripts and cloud
   configuration.
+
+## Security and maintenance
+
+Secrets, rotation and updates of the production setup. The commands for the stack are in
+[`deploy/production/README.md`](../deploy/production/README.md).
+
+### Rules
+
+- Nothing reachable from the network runs in development mode: no `npm run dev`, no
+  `runserver`, no `DEBUG=True`, no default passwords. The production settings refuse to start
+  with `SECRET_KEY=dev-insecure…` or `ALLOWED_HOSTS=*`.
+- Only the host proxy publishes ports (80/443). The database, the Django admin and the
+  worker service listen on the loopback of their machine and are reached through an SSH
+  tunnel.
+- The backend connects to Postgres as an unprivileged role, not as the superuser.
+- The worker service needs `WORKER_TOKEN`. The worker account on the worker machine can
+  only forward ports (`restrict,port-forwarding,command="/bin/false"`), not run commands.
+- Secrets live in `.env` files (`chmod 600`) on the machine that uses them, never in the
+  repository, in chats or in tickets. Every site has its own `WORKER_TOKEN`.
+
+### Secrets
+
+| Secret | Where | How to rotate |
+| --- | --- | --- |
+| `SECRET_KEY` | website `.env` | New value, recreate the backend. Everyone is logged out. |
+| `WORKER_TOKEN` | website and worker `.env` | New value on both, restart both. |
+| `POSTGRES_PASSWORD`, `APP_DB_PASSWORD` | website `.env` | `ALTER ROLE ... PASSWORD` in Postgres first, then `.env`, then recreate the backend. |
+| `ssh/id_worker` | website `ssh/` | New key, replace the line in the worker's `authorized_keys`, recreate `worker-tunnel` and the backend. |
+| Deploy keys, tokens of other services | website `.env` | Create a new one at the service, replace, revoke the old one. |
+
+Rotate **all** of them, and reset user passwords (every account must set a new one), after a
+suspected break-in. Rotating a secret does not remove an intruder: rebuild the machine from
+the repository first. Otherwise rotate once a year, and whenever someone who knew a secret
+leaves the project.
+
+### Updates
+
+| What | How often | How |
+| --- | --- | --- |
+| Python and npm libraries | weekly check, update when a fix exists | The `Dependency audit` workflow runs every Monday and fails when a library has a known vulnerability. Dependabot opens the update pull requests. Bump the `core` submodule in the site repositories afterwards. |
+| Base images (`python`, `postgres`, `caddy`, `node`) | monthly | `docker-compose ... pull && up -d --build` for the website and the worker. |
+| Docker on the machines | with the operating system | `apt upgrade`. |
+| Operating system | at least monthly, security updates automatically (`unattended-upgrades`) | Needs root: the administrators of the machine. Reboot for kernel updates. |
+| Major versions (Django, Python, Node, Postgres) | before the old version runs out of support | Own pull request with the full test run. Django LTS: check <https://www.djangoproject.com/download/#supported-versions>. |
+
+Keep website and worker on the same `core` commit.
+
+### Reacting to an advisory
+
+1. Is the vulnerable part used and reachable? Libraries for the development tools
+   (`vite`, `vitest`, `eslint`) are only a risk if their dev server is reachable.
+2. Update the library, run the tests (`pytest`, `npm test`, `npm run build`), deploy.
+3. If the service was exposed to it, treat it as a break-in (rotation above).
+
+### Logs
+
+The host proxy writes an access log (`/data/access.log` in the `caddy_data` volume). Copy it
+off the machine regularly: after a break-in the logs on that machine cannot be trusted.
+Look at `docker ps` and at the open ports (`ss -tlnp`) from time to time: only 22, 80 and 443
+should answer from outside.
