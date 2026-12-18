@@ -3,10 +3,10 @@
 # (compose.worker.yml), reached through an SSH tunnel from this stack. TLS ends at the host
 # proxy (proxy/), which reaches this stack as `arch-web` on the `comp-proxy` network.
 #
-#   docker-compose -p arch-comp -f deploy/production/compose.web.yml up -d --build
+#   docker compose -p arch-comp -f deploy/production/compose.web.yml up -d --build
 #
 # Needs deploy/production/.env (see .env.example) and deploy/production/ssh/ (see README).
-# Written for docker-compose 1.29, so no top-level `name:`; pass `-p arch-comp`.
+# No top-level `name:`, so pass `-p arch-comp` (works with Docker Compose v2 and 1.29).
 # Command lines after the first keep their line breaks (they are more indented than the
 # `sh -c` line), so a command split across lines needs a trailing `\`.
 #

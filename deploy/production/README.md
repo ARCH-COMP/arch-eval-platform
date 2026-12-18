@@ -52,17 +52,18 @@ restrict,port-forwarding,command="/bin/false" ssh-ed25519 AAAA... arch-comp-web
 
 ## Website
 
+The website machine has Docker Compose v2 (`docker compose`); Glados only has `docker-compose` 1.29.
 Start the host proxy first (`proxy/`, it creates the `comp-proxy` network), then:
 
 ```bash
-git clone --recurse-submodules <repository URL> /opt/arch-eval-platform
-cd /opt/arch-eval-platform/deploy/production
+git clone --recurse-submodules <repository URL>      # in your home directory, no root needed
+cd arch-eval-platform/deploy/production
 cp .env.example .env                 # fill in the secrets
 chmod 600 .env
 mkdir -m 700 ssh && cp ssh_config.example ssh/config    # set the worker host and user
 ssh-keygen -t ed25519 -N '' -f ssh/id_worker
 ssh-keyscan glados.cps.in.tum.de > ssh/known_hosts
-cd ../.. && docker-compose -p arch-comp -f deploy/production/compose.web.yml up -d --build
+cd ../.. && docker compose -p arch-comp -f deploy/production/compose.web.yml up -d --build
 ```
 
 The first account to sign up becomes the admin. In Admin > Settings turn on the scheduler and
@@ -76,7 +77,7 @@ unprivileged role `arch` (owner of the database `arch`) the first time the datab
 empty. For an existing database volume the script does not run; create the role once by hand:
 
 ```bash
-docker-compose -p arch-comp -f deploy/production/compose.web.yml exec db psql -U postgres -d arch \
+docker compose -p arch-comp -f deploy/production/compose.web.yml exec db psql -U postgres -d arch \
   -c "CREATE ROLE arch LOGIN NOSUPERUSER PASSWORD '<APP_DB_PASSWORD>'" \
   -c "ALTER DATABASE arch OWNER TO arch" -c "GRANT ALL ON SCHEMA public TO arch"
 ```
@@ -87,7 +88,7 @@ it owns may need `ALTER TABLE ... OWNER TO arch`.)
 
 Change the value in the `.env`, then recreate the container(s) that use it:
 
-- `SECRET_KEY`: all users are logged out. `docker-compose -p arch-comp -f deploy/production/compose.web.yml up -d backend`
+- `SECRET_KEY`: all users are logged out. `docker compose -p arch-comp -f deploy/production/compose.web.yml up -d backend`
 - `WORKER_TOKEN`: change it on the worker **and** the website, restart both.
 - `APP_DB_PASSWORD`: `ALTER ROLE arch PASSWORD '...'` in Postgres first, then change the `.env` and recreate the backend.
 - worker key: create a new `ssh/id_worker`, replace the line in the worker's `authorized_keys`, recreate `worker-tunnel` and the backend.
@@ -96,10 +97,10 @@ Change the value in the `.env`, then recreate the container(s) that use it:
 
 ```bash
 git pull && git submodule update --init
-docker-compose -p arch-comp -f deploy/production/compose.web.yml up -d --build   # website
+docker compose -p arch-comp -f deploy/production/compose.web.yml up -d --build   # website
 docker-compose -p arch-comp -f deploy/production/compose.worker.yml up -d --build  # worker
 ```
 
 The website rebuilds the frontend on every `up`. Website and worker must run the same pinned
 `core` (`git -C core rev-parse HEAD` on both). Update regularly: the libraries (`npm audit`,
-`pip-audit`), the images (`docker-compose ... pull`), Docker, and the operating system.
+`pip-audit`), the images (`docker compose ... pull`; `docker-compose` on Glados), Docker, and the operating system.

@@ -23,7 +23,9 @@ vnn.repeatability.cps.cit.tum.de {
 	reverse_proxy vnn-web:80
 }
 
-cora.repeatability.cps.cit.tum.de, cpsvm5.cit.tum.de {
+# CORA has no public name yet (cora.repeatability... does not resolve), so it is served as the
+# machine's own name. Add the public name here once it points to this machine.
+cpsvm13.cit.tum.de {
 	import logging
 	reverse_proxy cora-web:80
 }

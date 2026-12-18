@@ -2,9 +2,9 @@
 # Caddy) and routes by host name to each site's web container (`arch-web`, `vnn-web`,
 # `cora-web`), which join the `comp-proxy` network.
 #
-#   docker-compose -p comp-proxy -f deploy/production/proxy/compose.proxy.yml up -d
+#   docker compose -p comp-proxy -f deploy/production/proxy/compose.proxy.yml up -d
 #
-# Start it before the sites. Written for docker-compose 1.29.
+# Start it before the sites. Run it with Docker Compose v2 (`docker compose`).
 services:
   caddy:
     image: caddy:2-alpine

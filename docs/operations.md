@@ -37,17 +37,17 @@ docker compose run --rm -p 9001:9001 backend \
 Admin > Settings and configure the global worker address or a user-specific override. Restrict
 the worker service to trusted network access; it has a token but no TLS.
 
-## Production deployment (cpsvm5 + Glados)
+## Production deployment (cpsvm13 + Glados)
 
 The live ARCH site runs on two machines:
 
 | Part | Machine | Folder | Compose project |
 | --- | --- | --- | --- |
-| Website (Postgres, backend, frontend, SSH tunnel) | `cpsvm5.cit.tum.de` | `/opt/arch-comp-v2` | `arch-comp` |
+| Website (Postgres, backend, frontend, SSH tunnel) | `cpsvm13.cit.tum.de` | `~/arch-eval-platform` | `arch-comp` |
 | Worker (`worker_service`, starts one container per submission) | `glados.cps.in.tum.de` | `/home/gupe/arch-eval-platform` | `arch-comp` |
 
 ```
-browser ──https──▶ host proxy (arch-caddy) ──▶ frontend / backend (cpsvm5)
+browser ──https──▶ host proxy (arch-caddy) ──▶ frontend / backend (cpsvm13)
 backend ──▶ worker-tunnel ──ssh -L──▶ Glados 127.0.0.1:9001   (worker_service)
 backend ──ssh -J Glados──▶ job container 172.30.x.x            (per-step scripts)
 job container ──ROOT_URL──▶ /update callbacks
@@ -82,7 +82,7 @@ docker-compose -p arch-comp -f deploy/production/compose.worker.yml up -d --buil
 
 Other users' containers on Glados (`crw-*`, `cobra-*`, `onyx-*`, ...) are unrelated.
 
-### Website (cpsvm5)
+### Website (cpsvm13)
 
 The website stack (Postgres, backend, built frontend, SSH tunnel) and the host proxy are
 described in [`deploy/production/README.md`](../deploy/production/README.md) and
@@ -170,7 +170,7 @@ leaves the project.
 | What | How often | How |
 | --- | --- | --- |
 | Python and npm libraries | weekly check, update when a fix exists | The `Dependency audit` workflow runs every Monday and fails when a library has a known vulnerability. Dependabot opens the update pull requests. Bump the `core` submodule in the site repositories afterwards. |
-| Base images (`python`, `postgres`, `caddy`, `node`) | monthly | `docker-compose ... pull && up -d --build` for the website and the worker. |
+| Base images (`python`, `postgres`, `caddy`, `node`) | monthly | `docker compose ... pull && up -d --build` for the website (`docker-compose` on Glados). |
 | Docker on the machines | with the operating system | `apt upgrade`. |
 | Operating system | at least monthly, security updates automatically (`unattended-upgrades`) | Needs root: the administrators of the machine. Reboot for kernel updates. |
 | Major versions (Django, Python, Node, Postgres) | before the old version runs out of support | Own pull request with the full test run. Django LTS: check <https://www.djangoproject.com/download/#supported-versions>. |

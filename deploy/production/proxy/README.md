@@ -4,7 +4,7 @@ One Caddy container (`arch-caddy`) takes ports 80 and 443 and routes by host nam
 container of each site. The sites join its `comp-proxy` network.
 
 ```bash
-docker-compose -p comp-proxy -f deploy/production/proxy/compose.proxy.yml up -d
+docker compose -p comp-proxy -f deploy/production/proxy/compose.proxy.yml up -d
 docker exec arch-caddy caddy reload --config /etc/caddy/Caddyfile     # after editing the Caddyfile
 ```
 
