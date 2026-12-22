@@ -79,6 +79,9 @@ services:
       - "127.0.0.1:${BACKEND_PORT:-8001}:8000"
     environment:
       DJANGO_SETTINGS_MODULE: deploy.settings
+      # The repository is bind-mounted and the container runs as root: do not leave
+      # root-owned __pycache__ files in it.
+      PYTHONDONTWRITEBYTECODE: "1"
       DATABASE_URL: postgres://arch:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}@db:5432/arch
       ACTIVE_COMPETITION: arch
       EXECUTION_BACKEND: remote_docker

@@ -19,6 +19,9 @@ services:
       - "127.0.0.1:${WORKER_PORT:-9001}:9001"
     environment:
       DJANGO_SETTINGS_MODULE: deploy.settings
+      # The repository is bind-mounted and the container runs as root: do not leave
+      # root-owned __pycache__ files in it.
+      PYTHONDONTWRITEBYTECODE: "1"
       ACTIVE_COMPETITION: arch
       SCRIPT_ROOT: /app/arch_comp
       COMP_DOCKER_NETWORK: arch-comp-jobs

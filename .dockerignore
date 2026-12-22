@@ -1,0 +1,4 @@
+# deploy/Dockerfile copies nothing from the build context (the app is bind-mounted when the
+# container runs), so send nothing. This also keeps root-owned __pycache__ files that the
+# containers write into the repository, and deploy/production/.env, out of the build.
+*
