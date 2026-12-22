@@ -8,7 +8,9 @@
 # Needs deploy/production/.env (see .env.example) and deploy/production/ssh/ (see README).
 # No top-level `name:`, so pass `-p arch-comp` (works with Docker Compose v2 and 1.29).
 # Command lines after the first keep their line breaks (they are more indented than the
-# `sh -c` line), so a command split across lines needs a trailing `\`.
+# `sh -c` line). Compose splits the string itself and keeps a backslash followed by a line
+# break as a plain line break, so a `\` at the end of a line does NOT continue the command:
+# put every command on one line and only end a line with `&&`.
 #
 # Networks: `back` holds the backend, the database and the worker tunnel; `front` holds the web
 # container and the backend. The web container, the only one that talks to the internet side,
@@ -50,8 +52,7 @@ services:
     command: >
       sh -c "apk add --no-cache openssh-client >/dev/null &&
              install -d -m 700 /root/.ssh && cp /etc/arch-ssh/* /root/.ssh/ && chmod 600 /root/.ssh/* &&
-             exec ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
-             -L 0.0.0.0:9001:127.0.0.1:9001 arch-worker"
+             exec ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -L 0.0.0.0:9001:127.0.0.1:9001 arch-worker"
 
   backend:
     build:
@@ -109,8 +110,7 @@ services:
              python deploy/manage.py migrate &&
              python deploy/manage.py collectstatic --noinput -v 0 &&
              python deploy/manage.py init_settings &&
-             exec gunicorn --chdir /app --bind 0.0.0.0:8000 --workers 1 --threads 8 --timeout 120 \
-             comp_eval_platform.wsgi:application"
+             exec gunicorn --chdir /app --bind 0.0.0.0:8000 --workers 1 --threads 8 --timeout 120 comp_eval_platform.wsgi:application"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/competition/"]
       interval: 15s
