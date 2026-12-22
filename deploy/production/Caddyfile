@@ -1,4 +1,7 @@
 {
+	# No admin API inside the container.
+	admin off
+
 	# TLS ends at the host's shared proxy; keep its X-Forwarded-* headers.
 	servers {
 		trusted_proxies static private_ranges
