@@ -15,7 +15,8 @@
 # Hardening: every container drops all Linux capabilities and adds back only what it needs, and
 # cannot gain new privileges. The web container is also read-only. The backend and the frontend
 # build run as root on a bind-mounted repository owned by another user, so they keep
-# DAC_OVERRIDE and FOWNER (read and chmod files they do not own).
+# DAC_OVERRIDE and FOWNER (read and chmod files they do not own). The worker tunnel keeps
+# DAC_OVERRIDE to read the private ssh directory.
 #
 # Networks: `back` holds the backend, the database and the worker tunnel; `front` holds the web
 # container and the backend. The web container, the only one that talks to the internet side,
@@ -56,6 +57,9 @@ services:
       - back
     cap_drop:
       - ALL
+    cap_add:
+      # Reads ./ssh, which is mode 700 and owned by the user who runs compose.
+      - DAC_OVERRIDE
     security_opt:
       - no-new-privileges:true
     command: >
