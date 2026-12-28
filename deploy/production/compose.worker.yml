@@ -33,8 +33,9 @@ services:
       SECRET_KEY: ${WORKER_TOKEN}
       ALLOWED_HOSTS: localhost
       COMP_DOCKER_GPU: "${COMP_DOCKER_GPU:-}"
-      # Glados runs Docker 20.10 (API 1.41); the image's docker CLI is newer.
-      DOCKER_API_VERSION: "${DOCKER_API_VERSION:-1.41}"
+      # The image's docker CLI is newer than some daemons: pin its API version to the lowest
+      # one the worker machine's daemon accepts (`docker version --format '{{.Server.MinAPIVersion}}'`).
+      DOCKER_API_VERSION: "${DOCKER_API_VERSION:-1.44}"
     command: >
       sh -c "pip install -q -e /core -e . &&
              exec python deploy/manage.py worker_service --host 0.0.0.0 --port 9001"
