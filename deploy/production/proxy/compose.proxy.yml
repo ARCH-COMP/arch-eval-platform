@@ -1,6 +1,6 @@
 # Host proxy for the competition websites on one machine: terminates TLS (Let's Encrypt via
-# Caddy) and routes by host name to each site's web container (`arch-web`, `vnn-web`,
-# `cora-web`), which join the `comp-proxy` network.
+# Caddy) and routes by host name to each site's web container (`arch-web`, `vnn-web`),
+# which join the `comp-proxy` network.
 #
 #   docker compose -p comp-proxy -f deploy/production/proxy/compose.proxy.yml up -d
 #
